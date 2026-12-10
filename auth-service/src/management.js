@@ -3,6 +3,7 @@ import { subscriptionLimitMessage, subscriptionLimitProblem } from './subscripti
 import { createAcademicRouter } from './academic-router.js';
 import { createIncidentRouter } from './incident-router.js';
 import { createInvoiceRouter } from './invoice-router.js';
+import { createSchoolRouter } from './school-router.js';
 import { randomUUID } from 'node:crypto';
 import { createSafeRouter as Router } from './safe-router.js';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -443,6 +444,7 @@ export function createManagementRouter() {
   router.use(createIncidentRouter());
   router.use(createAcademicRouter());
   router.use(createInvoiceRouter());
+  router.use(createSchoolRouter());
 
   router.get('/context', (request, response) => {
     const { user, memberships, externalSubscription } = request.actor;

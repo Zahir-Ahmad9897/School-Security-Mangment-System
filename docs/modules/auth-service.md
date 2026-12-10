@@ -26,7 +26,7 @@ Browsers do not call this service directly in normal use. The backend proxies `/
 | `db.js` | Two `pg` pools (runtime and control), the scoped `db` wrapper, `assertRuntimeDatabaseRole` (production role and RLS-coverage check), `withTenantTransaction`. |
 | `database-scope.js` | `AsyncLocalStorage` request scope. `withDatabaseScope(org)` sets the tenant for every query; `withControlDatabase` routes to the control pool. |
 | `migrations.js` | Applies `backend/migrations/*.sql` in name order and records name + SHA-256 checksum in `application_migrations`. |
-| `management.js` | The `/api/management` router: authentication middleware, module gate, and most routes (about 85). Mounts the incident, academic and invoice routers. |
+| `management.js` | The `/api/management` router: authentication middleware, module gate, and most routes (about 85). Mounts the incident, academic, invoice and school routers. |
 | `academic-router.js` | Active-organization switch, academic policy versions, course-offering roster, attendance report (JSON/CSV) and assessment scores. |
 | `academic-policy.js` | Validates an academic policy; computes attendance summaries and evidence totals; CSV helper. |
 | `academic-scheduling-policy.js` | Who may manage scheduling, the limit of 14 active semesters, semester type from level, course customization validation. |
@@ -45,6 +45,8 @@ Browsers do not call this service directly in normal use. The backend proxies `/
 | `invoicing.js` | Pure invoice rules: input validation, totals in integer minor units, payment and void validation, invoice number format. |
 | `invoice-router.js` | Invoice routes for the super admin and the read-only organization view. |
 | `incident-router.js` | Security incident list, create and status change. |
+| `school-policy.js` | Pure school setup rules: name, date and time validation, year and term overlap, bell periods, weekly lesson periods, period allocation per grade, teacher eligibility, the per-grade summary and the timetable requirements. No database access. |
+| `school-router.js` | The `/school/*` routes: school years, terms, grades, sections, subjects, curriculum and books, bell schedules, the school week, teachers, eligibility and teaching assignments. One transaction and one audit row per write. |
 | `institution-sso.js` | Parses `INSTITUTION_SSO_JSON` (Google or tenant-specific Microsoft OIDC only) and decides whether an SSO user may be linked. |
 | `mfa-policy.js` | `requiresAdminMfa`: true for super admin, owner, org admin and department admin when `REQUIRE_ADMIN_MFA=true`. |
 | `sign-in-lockout.js` | Per-account sign-in limit: 10 attempts per 15 minutes, cleared on success. |
@@ -232,7 +234,40 @@ All `/api/auth/*` calls share a limit of 300 per 15 minutes per IP.
 | GET | `/organization/invoices` | Org admin | Own non-draft invoices and overdue count. |
 | GET | `/invoices/:invoiceId` | Super admin, or org admin for own non-draft invoice | One invoice; events for the super admin only. |
 
-Errors use `{ "error": { "message": "..." } }`. JSON bodies are limited to 2 MB. Management routes are limited to 300 requests per minute per IP.
+### Management: school setup
+
+Routes of `school-router.js`, all under `/school`. Access: org admin of the school only (no module check; the super admin is refused). The full contract, with every request and response field, is in `docs/specs/2026-12-10-phase1-school-data-model-plan.md`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/school/setup?yearId=` | Everything the setup screens need for one school year: years, terms, grades, sections, subjects, curriculum with books, bell schedules, the week, teachers, assignments and a per-grade summary. Without `yearId`: the active year, else the latest. The first call also creates the school's automatic `departments` row (code `SCHOOL`) if the organization has none. |
+| GET | `/school/requirements?yearId=` | The timetable requirements of a year: one item per section and subject of its grade, with periods per week and the teacher. Books never add an item. |
+| POST, PATCH, DELETE | `/school/years`, `/school/years/:yearId` | School years. Status moves only `draft` to `active` to `closed`; one active year; only a draft year can be deleted (with everything inside it). A first year gets the "Regular day" bell schedule on Monday to Friday; later years copy the week of the year before. |
+| POST, PATCH, DELETE | `/school/years/:yearId/terms`, `/school/terms/:termId` | Terms inside a year, numbered by start date. |
+| POST, PATCH, DELETE | `/school/grades`, `/school/grades/:gradeId` | Grades with a numeric level. |
+| POST, PATCH, DELETE | `/school/sections`, `/school/sections/:sectionId` | Sections of a grade in a year. Deleting a section removes its teaching assignments. |
+| POST, PATCH, DELETE | `/school/subjects`, `/school/subjects/:subjectId` | Subjects (name and code). |
+| POST, PATCH, DELETE | `/school/curriculum`, `/school/curriculum/:rowId` | The subjects of a grade in a year with periods per week, double periods and distribution. |
+| POST, PATCH, DELETE | `/school/curriculum/:rowId/books`, `/school/books/:bookId` | Books of a curriculum row. |
+| POST, PUT, DELETE | `/school/bell-templates`, `/school/bell-templates/:templateId` | Bell schedules: the lesson and break periods of one kind of day. PUT replaces all periods. |
+| PUT | `/school/years/:yearId/week` | Which bell schedule each weekday uses (none = no school). |
+| POST, PATCH, DELETE | `/school/teachers`, `/school/teachers/:teacherId` | Teachers (name and staff number), stored in `people` and `teachers` under the automatic unit. DELETE archives; no row is deleted. |
+| PUT | `/school/teachers/:teacherId/eligibility` | The subjects and grade range a teacher may teach. Replaces the list. |
+| PUT | `/school/assignments` | Sets or (with `teacherId: null`) removes the teacher of one subject in one section. |
+
+Rules enforced on every write (the checks are in `school-policy.js`):
+
+- A grade can never need more periods than the week has (INV-SCHOOL-002). This is checked when a curriculum row is added or raised, when a bell schedule loses a lesson, and when the week changes. Years that are closed are not checked and never written.
+- A teacher is assigned only where their subject and grade range allows it (INV-SCHOOL-003). Narrowing the range, or moving a grade's level out of it, is refused while an assignment in a year that is not closed depends on it.
+- Anything inside a closed year is refused with `year_closed`.
+- A row that something refers to is not deleted; the answer names what refers to it.
+- An id of another school is answered exactly like an id that does not exist (INV-SCHOOL-005).
+- An assignment whose teacher is archived counts as unassigned and is left out of the lists.
+- Every successful write adds one `tenant_audit_events` row (`CREATE_SCHOOL_SUBJECT`, `UPDATE_SCHOOL_WEEK`, `ARCHIVE_SCHOOL_TEACHER` and so on) with the acting user; `department_id` is left empty.
+
+School routes answer errors as `{ "error": { "message": "...", "code": "...", "details"?: {...} } }`. Codes: `invalid` (400), `forbidden` (403), `not_found` (404), `duplicate`, `in_use`, `year_closed` (409), `overlap`, `over_allocated`, `not_eligible`, `mismatch`, `rule` (422). `in_use` carries `details.referredBy: [{ type, id, label }]`; `over_allocated` carries `details.years: [{ yearId, yearName, weeklyLessonSlots, grades: [{ gradeId, gradeName, allocated }] }]`. An unexpected failure is `500` with code `server_error`.
+
+All other routes use `{ "error": { "message": "..." } }`. JSON bodies are limited to 2 MB. Management routes are limited to 300 requests per minute per IP.
 
 ## 5. JWT contract with the backend
 
@@ -302,6 +337,7 @@ The `iridai` names are kept on purpose (see `docs/ORIGIN.md`).
 | Tenancy and subscription | `organization_entitlements`, `organization_settings`, `module_catalog`, `user_active_organizations`, `platform_subscription_audit`, `platform_organization_lifecycle_audit`, `organization_retention_policies`, `public_signup_requests`, `external_timetable_subscriptions`, `external_timetable_workspaces`. |
 | Directory | `departments`, `department_admin_assignments`, `department_deletion_requests`, `people`, `teachers`, `custom_field_definitions`. |
 | Academic structure | `academic_semesters`, `academic_sections`, `courses`, `department_course_customizations`, `course_offerings`, `course_offering_teachers`, `course_enrollments`, `course_section_assignments`, `teacher_course_assignments`, `teacher_course_qualifications`, `rooms`, `room_department_grants`, `scheduling_resource_requests`, `semester_change_requests`. |
+| School structure (migration 147) | `school_years`, `school_terms`, `school_grades`, `school_sections`, `school_subjects`, `school_curriculum`, `school_books`, `school_teacher_eligibility`, `school_teaching_assignments`, `school_bell_templates`, `school_bell_periods`, `school_week_days`. Every table carries `organization_id` and both tenant policies. Teachers are the existing `teachers` and `people` rows. |
 | Timetable | `timetable_entries`, `timetable_versions`, `timetable_drafts`, `timetable_publications`, `timetable_generation_jobs`. |
 | Attendance | `class_sessions`, `attendance_records`, `academic_correction_requests`. |
 | Gradebook | `academic_policy_versions`, `academic_component_scores`, `assessment_scores`, `lab_scores`, `gradebook_submissions`. |
@@ -354,7 +390,7 @@ Full commands are in `RUNNING.md` at the repository root.
 
 ## 9. University-era concepts still in the data model
 
-Phase 1 of `docs/SCHOOL_PLAN.md` replaces these with the school model (school year, term, grade, section, subject, period allocation). Until then they are live code.
+Phase 1 of `docs/SCHOOL_PLAN.md` adds the school model (school year, term, grade, section, subject, period allocation) next to these: the `school_*` tables and the `/school/*` routes. The concepts below are not removed yet and are still live code. The school routes use only two of the older tables, `people` and `teachers`, and one automatic `departments` row per organization (code `SCHOOL`), which exists only because `teachers.department_id` is required.
 
 | Concept | Where it lives |
 |---|---|

@@ -106,7 +106,7 @@ test('every management route rejects or filters a foreign-university attack fixt
     }
   }
   await sweep(router.stack);
-  assert.ok(checked > 90, `route registry was actually traversed (${checked})`);
+  assert.ok(checked > 120, `route registry was actually traversed (${checked})`);
   // Foreign identifiers remain unchanged after every attempted mutation.
   await connectionTail;
   await pg.exec('RESET ROLE');

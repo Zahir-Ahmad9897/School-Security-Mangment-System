@@ -63,6 +63,6 @@ These are Phase 1 and Phase 2 work in `SCHOOL_PLAN.md`, listed here so they are 
 ## Not verified at all
 
 - `docker compose config` and any container run (Docker is not available in the development shell).
-- The interface in a browser.
-- Running this product and SSMS at the same time.
+- The interface in a browser beyond the landing and sign-in pages (they load without console errors; nothing was done while signed in).
+- Signing in, creating a school and publishing a timetable: no administrator account exists yet.
 - The GitHub CI result for the pushed commits.

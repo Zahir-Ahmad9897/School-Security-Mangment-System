@@ -31,7 +31,8 @@ any `.env`, `package-lock.json`, `pnpm-lock.yaml`, database or vector data, logs
 
 ## Remote state
 
-None yet: no git remote, no hosted database, no deployment. Status check: `git status` and `docs/SCHOOL_PLAN.md`.
+Code: https://github.com/Zahir-Ahmad9897/School-Security-Mangment-System (public, branch `main`). No hosted database or deployment yet.
+Status check: `git status -sb` and `docs/SCHOOL_PLAN.md`.
 
 ## Run and test
 

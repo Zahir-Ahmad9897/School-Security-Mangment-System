@@ -1,6 +1,8 @@
-# SSMS edge node
+# Edge node (School Management and Security System)
 
-The SSMS edge node runs once per camera, on a Jetson Orin Nano in production. A normal Linux or Windows PC with CPU onnxruntime also works, for testing.
+This service was copied from SSMS and keeps the package name `ssms_edge`, the `SSMS_` environment prefix and the `ssms-edge` service name. The central node is this project's backend API, which listens on port 8100 (not 8000 as in SSMS).
+
+The edge node runs once per camera, on a Jetson Orin Nano in production. A normal Linux or Windows PC with CPU onnxruntime also works, for testing.
 
 ```
 camera (RTSP/USB) -> latest-frame reader -> motion gate -> SCRFD (onnxruntime)

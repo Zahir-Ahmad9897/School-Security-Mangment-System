@@ -1,10 +1,10 @@
-# SSMS Frontend — Agent Instructions
+# School Management and Security System frontend — Agent Instructions
 
 These instructions extend the repository-level `AGENTS.md` for `frontend/`.
 
 ## Scope
 
-The frontend is a React 18 + Vite 5 + Tailwind CSS operator interface using React Router, Better Auth client plugins, and Lucide icons.
+The frontend is a React 18 + Vite 6 + Tailwind CSS operator interface using React Router, Better Auth client plugins, and Lucide icons.
 
 Primary workflows include:
 
@@ -16,6 +16,10 @@ Primary workflows include:
 - single enrollment
 - bulk enrollment
 - identity administration
+- edge cameras and security incidents
+- attendance, assessments and announcements
+- timetable generation and semester scheduling
+- organization, department and billing administration
 
 This is an operational biometric product. Prioritize clarity, trust, accessibility, and operator speed over decorative novelty.
 
@@ -32,7 +36,7 @@ The design should feel:
 - data-aware
 - trustworthy
 
-Preserve a coherent `SSMS` visual identity (shield-and-register mark in `src/components/BrandMark.jsx`). Evolve the existing Ink/Brass direction only when the result remains accessible and operationally clear.
+The product name is "School Management and Security System". The code still shows the old `SSMS` name and badge logo (`src/components/BrandMark.jsx`, `public/ssms-logo.png`) until the rename is done; keep the visual identity coherent. Evolve the existing Ink/Brass direction only when the result remains accessible and operationally clear.
 
 ## Dynamic Design Process
 
@@ -240,10 +244,11 @@ Run after relevant changes:
 
 ```powershell
 cd frontend
+npm test
 npm run build
 ```
 
-If lint/test tooling is added, keep it runnable through package scripts.
+`npm test` runs the Node test files in `src/*.test.js` and `tests/*.test.js`. Keep any new lint/test tooling runnable through package scripts.
 
 With browser automation/manual browser access, verify the changed workflows at representative desktop and mobile widths, check console errors and network requests, and test keyboard operation.
 

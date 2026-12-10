@@ -289,3 +289,6 @@ docs/redesign/screens/
 /*.png
 /*.jpg
 /*.jpeg
+
+# Local-only setup files (generated database script with passwords)
+.local/

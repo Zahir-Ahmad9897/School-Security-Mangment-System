@@ -26,6 +26,20 @@ PostgreSQL 16 (with pgvector) and Qdrant 1.15 must be running and match
 `DATABASE_URL` / Qdrant settings in `backend\.env`. Use a database and a Qdrant
 collection of this project's own (`schoolsms`, `schoolsms_arcface_v1`), never the SSMS ones.
 
+## Local database
+
+On this development machine the project uses its own PostgreSQL instance on port 5433
+(data in `.local\pgdata`, never committed). It does not start with Windows:
+
+```powershell
+.\scripts\local-db.ps1 start     # also: stop, status
+```
+
+To create it on another machine: `initdb -D .local\pgdata -U pgadmin -A scram-sha-256 --pwfile=<file>`,
+start it, then create a `schoolsms` owner role, a `schoolsms_control` role with `BYPASSRLS` that is a
+member of `schoolsms`, and a `schoolsms` database owned by `schoolsms`. Put both URLs in
+`backend\.env` and `auth-service\.env`. Face vectors use a local folder (`QDRANT_PATH` in `backend\.env`).
+
 ## 2. Start everything (local, no Docker)
 
 Two terminals:
@@ -103,12 +117,11 @@ docker compose config
 
 ## 6. Security scans
 
-CI runs Gitleaks, OSV-Scanner, Semgrep, zizmor and Trivy on every push. Commands
-to run them locally, and the exception policy, are in
-[docs/security/ci-security-scanning.md](docs/security/ci-security-scanning.md).
+CI runs Gitleaks, OSV-Scanner, Semgrep, zizmor and Trivy on every push; the jobs and their
+settings are in `.github/workflows/ci.yml`.
 
 ## Notes
 
 - The default pytest temp folder is blocked on this machine, so keep `--basetemp=..\.pytest_tmp`.
 - `npm test` in `auth-service` runs 2 test files at a time; more ran out of memory on an 8 GB machine.
-- The edge node runs per camera: `python -m ssms_edge --config edge-node\config.json` (see `edge-node\README.md`).
+- The edge node runs per camera: `python -m ssms_edge --config edge-node\config.json`. Create `config.json` from `config.example.json` first (see `docs/modules/edge-node.md`).

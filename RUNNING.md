@@ -80,6 +80,16 @@ $env:PYTHONPATH = "backend;timetable\src"; .\.venv\Scripts\python.exe -m timetab
 
 First administrator: `cd auth-service; npm run bootstrap:super-admin`.
 
+### A school to sign in to (local only)
+
+A fresh database has no accounts. For local work, create a test school, its administrator and eight teachers:
+
+```powershell
+cd auth-service; npm run seed:dev
+```
+
+The sign-in details are written to `.local\dev-accounts.txt`, which git ignores. The command is safe to repeat, refuses to run in production, and refuses a database that is not on this machine. A real school is created differently: `npm run bootstrap:super-admin` makes the platform owner account, who then creates the school and its first administrator from the platform screen.
+
 ## 3. Start everything (Docker)
 
 ```powershell

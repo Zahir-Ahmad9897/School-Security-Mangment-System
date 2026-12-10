@@ -11,6 +11,7 @@
     "start": "node src/server.js",
     "test": "node --test --test-concurrency=2 tests/*.test.js",
     "bootstrap:super-admin": "node src/bootstrap-super-admin.js",
+    "seed:dev": "node scripts/dev-seed.js",
     "auth:migrate": "npx auth@latest migrate --config src/auth.js"
   },
   "dependencies": {

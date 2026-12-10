@@ -351,3 +351,83 @@ cd timetable; ..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --bas
 - Health: `http://127.0.0.1:8120/health/ready` returns `503` until the job table exists (backend migrations).
 - The test suite has 19 files in `timetable/tests/`. `test_complex_organization_generation.py` runs real solves and is the slow one.
 - Offline check of one result: `python -m timetable.verifier input.json output.json` (with `timetable\src` on `PYTHONPATH`).
+
+## 10. School engine
+
+A second, period-based engine for schools lives beside the university engine in the same service. It shares the job queue, the owner rules and the stop mechanism; it shares no solving code. The contract (snapshot, lesson, rules table, preflight reasons, routes) is section 6 of `docs/specs/2026-12-10-phase2-timetable-engine-design.md`; the rules table to read is 6.3 there.
+
+### 10.1 File map (`timetable/src/timetable/school/`)
+
+| File | Purpose |
+|---|---|
+| `model.py` | Pydantic models: `Snapshot` and its parts, `Lesson`, `Violation`, `Reason`, `SolveResult`. Unknown fields, duplicate ids, missing references, bad or overlapping clock times, duplicate ordinals and `search_seconds` outside 5..300 are refused. Limits: 7 days, 16 periods a day, 400 sections, 2,000 teachers, 2,000 rooms, 12,000 requirements. |
+| `periods.py` | Lesson periods of a day, `is_adjacent` (the next ordinal is a lesson that starts the minute this one ends), a section's week size, and period names such as "Tuesday, Period 3". |
+| `validator.py` | `validate(snapshot, lessons, complete)`: every rule of spec 6.3 with its code and rule number. Imports only `model` and `periods`, so it is independent of the search. `RULES` maps code to rule number. |
+| `preflight.py` | `preflight(snapshot)`: arithmetic reasons of spec 6.4, with the numbers, before any search. |
+| `solver.py` | `solve(snapshot, should_stop=None, workers=None)`: CP-SAT search; `search(...)` is the single-run form that `diagnose` uses with a rule family switched off. |
+| `diagnose.py` | `diagnose(snapshot)`: repeats the search with one rule family off at a time (`teacher_limits`, `teacher_availability`, `distribution`, `rooms`, `locks`; 5 s each) and reports each family whose removal lets a week exist as `{code: "conflict", family, message}`. |
+| `runner.py` | `run_school_job(job_id, payload, persist)`: preflight, search, diagnosis, saved result. |
+| `api.py` | The three school routes below. |
+| `../dispatch.py` | `run_job`: `payload.kind == "school"` goes to `run_school_job`; every other payload goes to `api._run_job` unchanged. `main.py` (embedded workers) and `worker.py` both hand this function to `jobs.worker`; the in-memory route uses it as its background task. |
+
+### 10.2 Routes
+
+| Method and path | Body | Result |
+|---|---|---|
+| `POST /timetable/school/preflight` | `{ snapshot }` | `200 { reasons }` |
+| `POST /timetable/school/validate` | `{ snapshot, lessons, complete }` | `200 { violations }` |
+| `POST /timetable/school/jobs` | `{ snapshot }`, header `x-timetable-owner`, optional `idempotency-key` | `202 { job_id, status: "queued" }`. Queue payload: `{ "kind": "school", "snapshot": ... }`. Same admission limits and `429` texts as `POST /timetable/generate`. |
+| `GET /timetable/jobs/{job_id}`, `POST /timetable/jobs/{job_id}/cancel` | existing routes | A job whose stored result has `kind: "school"` is returned as `api.SchoolJobResult` without the key `sessions` and without null fields. University jobs are returned exactly as before. |
+
+A malformed snapshot is a `422` on all three routes.
+
+Result of a school job:
+
+| Outcome | `status` | `solver_status` | Other fields |
+|---|---|---|---|
+| Week found | `completed` | `solved` | `lessons`, `reasons: []`, `elapsed_seconds` |
+| Preflight found reasons | `failed` | `not_started` | `reasons`, `error` (first reason) |
+| No week exists | `completed` | `infeasible` | `reasons` from `diagnose` (family `combined` when no single family explains it), `error` |
+| No week found in time | `completed` | `timed_out` | `timed_out: true`, one reason with code `timed_out`, `error` |
+| Stopped | `failed` | `stopped` | `stopped: true`, `error` |
+| Stored payload not valid | `failed` | `invalid_input` | `error` |
+| Fault, including a week the validator rejects (INV-TT-002) | `failed` | `engine_fault` | `error`; no lessons |
+
+Every save carries `kind: "school"`, `lessons` and `reasons`; `sessions` is never written, so the university draft copy in `jobs.update` does not fire. While a database job is still queued its result has no `kind` yet, so polling returns it in the university shape (`status: "queued"`, `queue_position`).
+
+### 10.3 Snapshot in brief
+
+`version` (1), `year`, `days[] { weekday 1..7, periods[] { ordinal, kind: lesson|break, name, starts_at, ends_at } }`, `grades[]`, `sections[] { grade_id, home_room_id }`, `subjects[]`, `teachers[] { eligibility[], unavailable[], max_periods_per_day, max_consecutive_periods, max_periods_per_week }`, `rooms[] { kind }`, `requirements[] { section_id, subject_id, teacher_id, periods_per_week, double_periods_per_week, distribution: spread|allow_same_day, room_kind, room_for: all|doubles }`, `activities[] { weekday, ordinal, section_ids, teacher_ids, room_id }`, `locked[] { requirement_id, weekday, ordinal, length, room_id }`, `options { seed, search_seconds }`. Breaks share the ordinal sequence with lessons, so on the default day "Period 5" is ordinal 6.
+
+### 10.4 How the search works
+
+- One boolean per requirement, lesson length and legal start. The single periods of one requirement are interchangeable, so they share their booleans and a count fixes how many are placed (the spec's `x[unit, weekday, ordinal]` without the symmetry).
+- Hard constraints: exact count of single and double periods; exactly one lesson in every open period of a section; one lesson per teacher and per room in a period; no start in a break, a section activity, a teacher's unavailable period or duty; daily and consecutive limits (the weekly limit is plain arithmetic); the `spread` cap of `ceil(lessons / school days)` a day; locks fixed.
+- Rooms: a lesson that needs a room kind gets a room of that kind chosen by the search; any other lesson uses the section's home room, or no room.
+- Soft goals, in order: fewer free periods inside a teacher's day; a subject not always in the same period. The seed orders the model and seeds CP-SAT, so another seed gives another week; the same seed with one thread gives the same week.
+- The search ends when the week is proven best, when `search_seconds` pass (model building included), on a stop request, or when a week exists and none better was found for `max(2 s, 15 % of search_seconds)`.
+- Threads: at most `TIMETABLE_MAX_SOLVER_WORKERS` (read per search).
+
+### 10.5 Measured timings
+
+Development machine (4 cores, 8 GB RAM, other test processes running), 10 December 2026, Pakistan Standard Time. Each section has seven subjects and 30 periods, Science with one double period in a shared science lab, teachers shared between sections with limits of 5 a day, 4 in a row and 26 a week.
+
+| School | Threads | `search_seconds` | First complete week | Search ended |
+|---|---|---|---|---|
+| Acceptance: Grade 6 and Grade 8, 60 periods | 2 | 10 | under 1 s | under 1 s to the first complete week; up to 9 s inside a full test run |
+| 12 sections, 360 periods, 21 teachers | 2 | 20 | 1.3 to 2.5 s | 20.4 s (budget) |
+| 40 sections, 1,200 periods, 70 teachers | 4 | 30 | 6.1 to 11.4 s | 30.2 s (budget) |
+| 40 sections, 1,200 periods, 70 teachers | 2 | 30 | 6.1 s | 30.8 s (before model building counted inside the budget) |
+
+A valid week for 40 sections exists well inside 30 seconds; the rest of the budget is spent improving it. Validation of the 40-section week takes under 0.1 s.
+
+### 10.6 Tests
+
+```powershell
+cd timetable
+..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=..\.pytest_tmp tests/school
+..\.venv\Scripts\python.exe -m pytest -q -s -p no:cacheprovider --basetemp=..\.pytest_tmp tests/school -m slow   # prints the 12-section time
+..\.venv\Scripts\python.exe tests\school\measure_school_solve.py --sections 40 --workers 4 --seconds 30        # outside the suite
+```
+
+`tests/school/conftest.py` caps the search at 2 threads. `school_factory.py` builds the schools; the test files cover the model, validator (one test per rule code), preflight (one per reason code), search (including the seeded property test for INV-TT-002), acceptance, diagnosis, and routes with the runner and dispatcher. Run one pytest process at a time on an 8 GB machine.

@@ -15,7 +15,8 @@ import signal
 import threading
 
 from timetable import jobs
-from timetable.api import JOB_LEASE_SECONDS, MAX_CONCURRENT_JOBS, _run_job
+from timetable.api import JOB_LEASE_SECONDS, MAX_CONCURRENT_JOBS
+from timetable.dispatch import run_job
 
 log = logging.getLogger("timetable.worker")
 
@@ -38,7 +39,7 @@ def main(stop=None) -> int:
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: stop.set())
     for _ in range(slots):
-        threading.Thread(target=jobs.worker, args=(stop, _run_job, JOB_LEASE_SECONDS), daemon=True).start()
+        threading.Thread(target=jobs.worker, args=(stop, run_job, JOB_LEASE_SECONDS), daemon=True).start()
     log.info("Timetable worker started with %d solver slot(s).", slots)
     # A timed wait keeps Ctrl+C responsive on Windows.
     while not stop.wait(1):

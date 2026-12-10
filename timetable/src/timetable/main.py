@@ -12,7 +12,9 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from timetable import jobs
-from timetable.api import EMBEDDED_WORKERS, JOB_LEASE_SECONDS, _run_job, router as timetable_router
+from timetable.api import EMBEDDED_WORKERS, JOB_LEASE_SECONDS, router as timetable_router
+from timetable.dispatch import run_job
+from timetable.school.api import router as school_router
 
 
 @asynccontextmanager
@@ -24,7 +26,7 @@ async def lifespan(_app):
         # Dedicated ``python -m timetable.worker`` processes can add or replace
         # these (TIMETABLE_EMBEDDED_WORKERS=0); all share the PostgreSQL queue.
         for _ in range(EMBEDDED_WORKERS):
-            threading.Thread(target=jobs.worker, args=(stop, _run_job, JOB_LEASE_SECONDS), daemon=True).start()
+            threading.Thread(target=jobs.worker, args=(stop, run_job, JOB_LEASE_SECONDS), daemon=True).start()
     elif os.getenv("ENVIRONMENT", "").lower() == "production":
         raise RuntimeError("Production scheduling requires a PostgreSQL job database.")
     try:
@@ -41,6 +43,7 @@ app = FastAPI(
 )
 
 app.include_router(timetable_router)
+app.include_router(school_router)
 
 
 @app.get('/health/live')

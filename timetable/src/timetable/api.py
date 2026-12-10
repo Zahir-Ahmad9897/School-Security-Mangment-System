@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from timetable import jobs, preflight as preflight_module
@@ -533,6 +534,24 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
         cancel_probe.reset(token)
 
 
+class SchoolJobResult(JobResult):
+    """A job of the school engine: lessons and reasons in place of sessions."""
+    kind: str = "school"
+    lessons: list[dict] = Field(default_factory=list)
+    reasons: list[dict] = Field(default_factory=list)
+    elapsed_seconds: Optional[float] = None
+    stopped: Optional[bool] = None
+
+
+def _job_response(job: dict):
+    """University jobs keep their response model; school jobs are returned in their own shape."""
+    if job.get("kind") != "school":
+        return JobResult(**job)
+    body = SchoolJobResult(**job).model_dump(mode="json", exclude_none=True)
+    body.pop("sessions", None)
+    return JSONResponse(body)
+
+
 def _owner_key(request: Request) -> Optional[str]:
     value = request.headers.get(OWNER_HEADER, "").strip()
     return value or None
@@ -599,7 +618,7 @@ def get_job(job_id: str, request: Request) -> JobResult:
         elapsed = max(0.0, time.time() - float(job["search_started_at"]))
         job["progress"] = min(99, int(elapsed * 100 / total))
         job["estimated_remaining_seconds"] = max(0, int(total - elapsed))
-    return JobResult(**job)
+    return _job_response(job)
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobResult,
@@ -619,7 +638,7 @@ def cancel_job(job_id: str, request: Request) -> JobResult:
     # Same non-disclosure rule as polling: other owners see an unknown job.
     if not job or (job.get("owner") and job.get("owner") != owner):
         raise HTTPException(status_code=404, detail="Timetable generation job not found.")
-    return JobResult(**job)
+    return _job_response(job)
 
 
 # ---------------------------------------------------------------------------

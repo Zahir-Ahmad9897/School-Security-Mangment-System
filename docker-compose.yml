@@ -1,0 +1,150 @@
+# Project name keeps containers, networks and volumes apart from SSMS.
+name: schoolsms
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: schoolsms
+      POSTGRES_USER: schoolsms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-schoolsms-dev-only}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U schoolsms -d schoolsms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: 
+      context: .
+      dockerfile: backend/Dockerfile.unified
+    # Start with one cost-efficient replica. Scale only when measured inference
+    # saturation justifies it: docker compose up -d --scale backend=2.
+    restart: unless-stopped
+    volumes:
+      # Qdrant stores enrolled vectors; model caches are shared across workers.
+      - hf_cache:/home/ssms/.cache/huggingface
+      # Cache InsightFace models (buffalo_l etc.) so they don't re-download
+      - insightface_cache:/home/ssms/.insightface
+    env_file:
+      - ./backend/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DATABASE_URL=${APP_DATABASE_URL:-postgresql://schoolsms:${POSTGRES_PASSWORD:-schoolsms-dev-only}@postgres:5432/schoolsms}
+      - CONTROL_DATABASE_URL=${CONTROL_DATABASE_URL:-}
+      - DB_POOL_MIN=${DB_POOL_MIN:-1}
+      - DB_POOL_MAX=${DB_POOL_MAX:-10}
+      - DB_POOL_TIMEOUT_SECONDS=${DB_POOL_TIMEOUT_SECONDS:-5}
+      - DB_POOL_STARTUP_TIMEOUT_SECONDS=${DB_POOL_STARTUP_TIMEOUT_SECONDS:-10}
+      - DB_CONNECT_TIMEOUT_SECONDS=${DB_CONNECT_TIMEOUT_SECONDS:-5}
+      - DB_STATEMENT_TIMEOUT_MS=${DB_STATEMENT_TIMEOUT_MS:-5000}
+      - AUTH_JWKS_URL=http://127.0.0.1:3105/api/auth/jwks
+      - INTERNAL_AUTH_URL=http://127.0.0.1:3105
+      - INTERNAL_TIMETABLE_URL=http://127.0.0.1:8120
+      - AUTH_ISSUER=http://localhost:3100
+      - AUTH_AUDIENCE=schoolsms-api
+      - QDRANT_URL=http://qdrant:6333
+      - QDRANT_COLLECTION=${QDRANT_COLLECTION:-schoolsms_arcface_v1}
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+      - QDRANT_TIMEOUT_SECONDS=${QDRANT_TIMEOUT_SECONDS:-5}
+      - QDRANT_RETRY_ATTEMPTS=${QDRANT_RETRY_ATTEMPTS:-3}
+      - LIVENESS_LIVE_THRESHOLD=${LIVENESS_LIVE_THRESHOLD:-0.80}
+      - LIVENESS_SPOOF_THRESHOLD=${LIVENESS_SPOOF_THRESHOLD:-0.20}
+      - LIVENESS_TEMPORAL_MIN_FRAMES=${LIVENESS_TEMPORAL_MIN_FRAMES:-3}
+      - LIVENESS_TEMPORAL_WINDOW=${LIVENESS_TEMPORAL_WINDOW:-5}
+      - EDGE_FLIP_FUSION=${EDGE_FLIP_FUSION:-true}
+      - EDGE_MIN_EMBEDDING_NORM=${EDGE_MIN_EMBEDDING_NORM:-0}
+      - EDGE_SITE_TIMEZONE=${EDGE_SITE_TIMEZONE:-UTC}
+      - LIVENESS_TRACK_TTL_SECONDS=${LIVENESS_TRACK_TTL_SECONDS:-3}
+      - LIVENESS_TRACK_IOU_THRESHOLD=${LIVENESS_TRACK_IOU_THRESHOLD:-0.50}
+      - LIVENESS_MAX_STREAMS=${LIVENESS_MAX_STREAMS:-256}
+      - INFERENCE_MAX_IN_FLIGHT=${INFERENCE_MAX_IN_FLIGHT:-2}
+      - RATE_LIMIT_HASH_PEPPER=${RATE_LIMIT_HASH_PEPPER:-development-rate-limit-pepper}
+      - BIOMETRIC_LEASE_TTL_SECONDS=${BIOMETRIC_LEASE_TTL_SECONDS:-300}
+      - TRUST_PROXY_HEADERS=true
+      - ENROLLMENT_RECONCILIATION_SECONDS=${ENROLLMENT_RECONCILIATION_SECONDS:-60}
+      - REQUIRE_STREAM_AFFINITY_HEADER=true
+      - PRELOAD_LIVENESS=true
+      - WARMUP_MODELS=true
+      - NODE_ENV=${NODE_ENV:-development}
+      - ATTENDANCE_TEST_MODE=${ATTENDANCE_TEST_MODE:-true}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-development-secret-change-before-production}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - EMAIL_FROM=${EMAIL_FROM:-}
+      - REQUIRE_EMAIL_VERIFICATION=${REQUIRE_EMAIL_VERIFICATION:-false}
+      - REQUIRE_ADMIN_MFA=${REQUIRE_ADMIN_MFA:-false}
+      - INSTITUTION_SSO_JSON=${INSTITUTION_SSO_JSON:-[]}
+      - BETTER_AUTH_URL=http://localhost:3100
+      - TRUSTED_ORIGINS=http://localhost:3100,http://localhost:5174
+      - CAMERA_CREDENTIAL_KEY=${CAMERA_CREDENTIAL_KEY:-}
+      - RUN_MIGRATIONS=true
+      - APP_MIGRATIONS_DIR=/app/backend/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=5))['status']=='healthy'"]
+      interval: 30s
+      timeout: 8s
+      start_period: 120s
+      retries: 3
+
+  # Optional dedicated timetable solver workers (FR-TIMETABLE-QUEUE-001). They
+  # take jobs from the same PostgreSQL queue as the backend's embedded workers.
+  # Add solver capacity with:
+  #   docker compose --profile workers up -d --scale timetable-worker=2
+  # and set TIMETABLE_EMBEDDED_WORKERS=0 in backend/.env to keep solving off
+  # the API container. Workers read the same backend/.env timetable limits.
+  timetable-worker:
+    profiles: ["workers"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.unified
+    restart: unless-stopped
+    command: ["python", "-m", "timetable.worker"]
+    env_file:
+      - ./backend/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DATABASE_URL=${APP_DATABASE_URL:-postgresql://schoolsms:${POSTGRES_PASSWORD:-schoolsms-dev-only}@postgres:5432/schoolsms}
+      - TIMETABLE_WORKER_THREADS=${TIMETABLE_WORKER_THREADS:-1}
+    depends_on:
+      # The backend applies the migrations that create the job queue.
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3100:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  # Caches for the non-root image. The old root-owned hf_cache/insightface_cache
+  # volumes are no longer mounted; models download again on first start.
+  hf_cache:
+  insightface_cache:
+  qdrant_data:

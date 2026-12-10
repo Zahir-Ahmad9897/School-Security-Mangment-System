@@ -8,6 +8,8 @@ Independent product, started as a copy of selected SSMS modules; it shares no co
 ```
 auth-service/        Node + Better Auth: accounts, roles, sessions, attendance, gradebook, timetable versions, invoicing
   src/               routers and policies; migrations.js applies backend/migrations
+  src/school-*.js    school setup: rules (school-policy.js) and routes (school-router.js) for years, grades, subjects, periods, teachers
+  scripts/dev-seed.js  local only: test school, administrator and teachers (npm run seed:dev)
   tests/             node --test; PGlite runs every migration
 backend/             FastAPI: recognition, enrolment, edge ingestion, gateway to auth and timetable
   api/               routers, services, schemas, security (JWT/JWKS check)
@@ -17,12 +19,14 @@ backend/             FastAPI: recognition, enrolment, edge ingestion, gateway to
   Dockerfile.unified image that runs all three
 frontend/            React 18 + Vite + Tailwind operator interface
 timetable/           Python solver (OR-Tools): preflight, solver, verifier, job queue
+  src/timetable/school/  period-based school engine: model, validator, preflight, solver, diagnose, routes
 edge-node/           camera edge service (package ssms_edge); pattern for the bell controller
 docs/                documentation; docs/README.md is the index
   SCHOOL_PLAN.md     phases, the 15 school rules, status — update when a phase changes
   ORIGIN.md          what was copied from SSMS, what was left out, what was renamed
   KNOWN_ISSUES.md    defects and leftovers found in the code, with file paths
   modules/           one document per service: backend, auth-service, frontend, timetable, edge-node
+  specs/             one design and one build plan per phase, written before the code
 GRAPHIFY.md          diagrams: services and ports, request flows, module dependencies, table groups
 RUNNING.md           setup, local database, start and test commands
 scripts/local-db.ps1 start, stop or check the local PostgreSQL instance (port 5433)

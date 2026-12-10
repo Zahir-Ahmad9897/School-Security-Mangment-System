@@ -268,6 +268,20 @@ flowchart TB
         course_offerings --- course_enrollments
         rooms
     end
+    subgraph sch["School structure (school_ tables)"]
+        school_years --- school_terms
+        school_years --- school_sections
+        school_grades --- school_sections
+        school_grades --- school_curriculum
+        school_subjects --- school_curriculum
+        school_curriculum --- school_books
+        school_curriculum --- school_teaching_assignments
+        school_sections --- school_teaching_assignments
+        school_subjects --- school_teacher_eligibility
+        school_bell_templates --- school_bell_periods
+        school_years --- school_week_days
+        school_bell_templates --- school_week_days
+    end
     subgraph tt["Timetable"]
         timetable_generation_jobs --> timetable_drafts
         timetable_drafts --> timetable_versions
@@ -294,6 +308,9 @@ flowchart TB
 
     organization --> dir
     organization --> ac
+    organization --> sch
+    teachers --> school_teacher_eligibility
+    teachers --> school_teaching_assignments
     people --> biometric
     people --> course_enrollments
     teachers --> course_offerings

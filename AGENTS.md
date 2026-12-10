@@ -18,20 +18,26 @@ backend/             FastAPI: recognition, enrolment, edge ingestion, gateway to
 frontend/            React 18 + Vite + Tailwind operator interface
 timetable/           Python solver (OR-Tools): preflight, solver, verifier, job queue
 edge-node/           camera edge service (package ssms_edge); pattern for the bell controller
-docs/SCHOOL_PLAN.md  phases, the 15 school rules, status — update when a phase changes
-docs/ORIGIN.md       what was copied from SSMS, what was left out, what was renamed
-RUNNING.md           setup, start and test commands
+docs/                documentation; docs/README.md is the index
+  SCHOOL_PLAN.md     phases, the 15 school rules, status — update when a phase changes
+  ORIGIN.md          what was copied from SSMS, what was left out, what was renamed
+  KNOWN_ISSUES.md    defects and leftovers found in the code, with file paths
+  modules/           one document per service: backend, auth-service, frontend, timetable, edge-node
+GRAPHIFY.md          diagrams: services and ports, request flows, module dependencies, table groups
+RUNNING.md           setup, local database, start and test commands
+scripts/local-db.ps1 start, stop or check the local PostgreSQL instance (port 5433)
 docker-compose.yml   project "schoolsms": postgres, qdrant, backend, frontend
 ```
 
 ## Never read
 
-`.venv/`, `node_modules/`, `frontend/dist/`, `.pytest_tmp/`, `__pycache__/`, `edge-node/models/`, `backend/models/`,
+`.venv/`, `.local/`, `node_modules/`, `frontend/dist/`, `.pytest_tmp/`, `__pycache__/`, `edge-node/models/`, `backend/models/`,
 any `.env`, `package-lock.json`, `pnpm-lock.yaml`, database or vector data, logs.
 
 ## Remote state
 
 Code: https://github.com/Zahir-Ahmad9897/School-Security-Mangment-System (public, branch `main`). No hosted database or deployment yet.
+Local database: private PostgreSQL 16 instance in `.local/pgdata` on port 5433 (git-ignored, this machine only).
 Status check: `git status -sb` and `docs/SCHOOL_PLAN.md`.
 
 ## Run and test
@@ -39,6 +45,7 @@ Status check: `git status -sb` and `docs/SCHOOL_PLAN.md`.
 See `RUNNING.md`. Short form (PowerShell, from the repository root):
 
 ```powershell
+.\scripts\local-db.ps1 start                                  # local PostgreSQL on 5433 (after a reboot)
 cd backend; ..\.venv\Scripts\python.exe run_unified.py        # API 8100, auth 3105, timetable 8120
 cd frontend; npm run dev                                       # http://localhost:3100
 cd auth-service; npm test
@@ -58,3 +65,5 @@ cd timetable; ..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --bas
 - Roles are enforced on the server; a similarity score is never described as certainty.
 - Requirements use identifiers such as `FR-TIMETABLE-001`; critical rules get a test.
 - Keep status, plans and results in `docs/`, so both Claude Code and Codex see them. `AGENTS.md` and `CLAUDE.md` must stay identical.
+- Documentation moves with the code: a changed route, port, variable, table or cross-service call updates its `docs/modules/` file in the same commit, and `GRAPHIFY.md` if a diagram is affected.
+- Commits are per module (one service or one concern each), with a plain sentence as the subject, and are made only after that module's tests pass.

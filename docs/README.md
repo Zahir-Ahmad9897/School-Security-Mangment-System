@@ -10,6 +10,7 @@ Start with the project map (`AGENTS.md` or `CLAUDE.md` at the root; they are ide
 | [`SCHOOL_PLAN.md`](SCHOOL_PLAN.md) | Phases 0–6, the 15 school rules, current status, open decisions. |
 | [`ORIGIN.md`](ORIGIN.md) | What was copied from SSMS, what was left out, what was renamed. |
 | [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) | Defects and leftovers found while documenting, with file paths. |
+| [`specs/`](specs/) | One design and one build plan per phase, written before the code. Phase 1: [`design`](specs/2026-12-10-phase1-school-data-model-design.md), [`plan`](specs/2026-12-10-phase1-school-data-model-plan.md). |
 | [`modules/backend.md`](modules/backend.md) | FastAPI service: routes, recognition pipeline, security, configuration. |
 | [`modules/auth-service.md`](modules/auth-service.md) | Node service: roles, routes, token contract, migrations, tables. |
 | [`modules/frontend.md`](modules/frontend.md) | React app: routes, API layers, state, tests, wording to rename. |

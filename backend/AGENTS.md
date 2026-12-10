@@ -1,4 +1,4 @@
-# irid.ai Backend — Agent Instructions
+# School Management and Security System Backend — Agent Instructions
 
 These instructions extend the repository-level `AGENTS.md` for `backend/`.
 
@@ -6,7 +6,7 @@ These instructions extend the repository-level `AGENTS.md` for `backend/`.
 
 The backend is a FastAPI service that owns protected biometric inference workflows and operational/audit persistence. Current code uses:
 
-- FastAPI 0.115
+- FastAPI (version pinned in `requirements.txt`)
 - Pydantic 2.x
 - psycopg 3 + connection pooling
 - PyJWT crypto verification

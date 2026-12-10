@@ -1,0 +1,30 @@
+{
+  "name": "schoolsms-auth-service",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test --test-concurrency=2 tests/*.test.js",
+    "bootstrap:super-admin": "node src/bootstrap-super-admin.js",
+    "auth:migrate": "npx auth@latest migrate --config src/auth.js"
+  },
+  "dependencies": {
+    "@better-auth/core": "1.7.28",
+    "@better-auth/sso": "1.7.28",
+    "better-auth": "1.7.28",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.2",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8"
+  }
+}

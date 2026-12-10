@@ -1,0 +1,16 @@
+node_modules/
+coverage/
+.pnpm-store/
+
+.env
+.env.*
+!.env.example
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+*.tmp
+*.pid
+*.pid.lock

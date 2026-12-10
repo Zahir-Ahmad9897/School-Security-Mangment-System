@@ -27,6 +27,7 @@ const EdgeCamerasPage = lazy(() => import('./pages/EdgeCamerasPage.jsx'));
 const EntitiesPage = lazy(() => import('./pages/EntitiesPage.jsx'));
 const AdministrationPage = lazy(() => import('./pages/AdministrationPage.jsx'));
 const SemesterSchedulingPage = lazy(() => import('./pages/SemesterSchedulingPage.jsx'));
+const SchoolSetupPage = lazy(() => import('./pages/SchoolSetupPage.jsx'));
 const TeacherSchedulePage = lazy(() => import('./pages/TeacherSchedulePage.jsx'));
 const GradebookPage = lazy(() => import('./pages/GradebookPage.jsx'));
 const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage.jsx'));
@@ -45,6 +46,7 @@ const PAGE_TITLES = {
   '/attendance': 'Attendance', '/reports': 'Recognition report',
   '/administration': 'Administration',
   '/semester-scheduling': 'Semester scheduling',
+  '/school-setup': 'School setup',
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Assessments', '/attendance-reports': 'Attendance reports',
   '/announcements': 'Announcements',
@@ -143,6 +145,7 @@ function AppShell() {
           />
           <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
           <Route path="/billing/invoices/:invoiceId" element={<ProtectedRoute roles={['super_admin', 'org_admin']}><InvoicePage /></ProtectedRoute>} />
+          <Route path="/school-setup/*" element={<ProtectedRoute roles={['org_admin']}><SchoolSetupPage /></ProtectedRoute>} />
           <Route path="/semester-scheduling" element={<ProtectedRoute roles={['org_admin']} module="attendance_beta"><SemesterSchedulingPage /></ProtectedRoute>} />
           <Route path="/teaching/*" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
           <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />

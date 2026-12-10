@@ -25,7 +25,7 @@ There is no OBE (outcome-based education) feature in this app. No page, API call
 | `.env.example` | Only variable: `VITE_API_URL`. |
 | `public/` | `ssms-logo.png` and two self-hosted fonts (Source Sans 3, IBM Plex Mono). |
 | `qa/` | A separate "foundations" page for checking design tokens (`build.mjs` builds it to `dist/foundation-qa`). Not part of the app. |
-| `tests/` | 51 Node test files (section 5). |
+| `tests/` | 52 Node test files (section 5). |
 | `src/` | Application source (below). |
 
 ### `src/` root files
@@ -38,6 +38,7 @@ There is no OBE (outcome-based education) feature in this app. No page, API call
 | `api.js` | Client for the recognition API (FastAPI). Exports `API_URL`, enrol, recognise, logs, report, health and identity functions. Sends a Bearer token, no cookies. |
 | `management-api.js` | `managementApi`: about 100 calls to `/api/management/*` (cookie session) and `/api/timetable/*` (Bearer token). Also the shared error helpers `apiError`, `networkError`, `fallbackMessage`. |
 | `academic-api.js` | `academicApi`: course offerings, attendance policies, assessments, CSV export and "switch active organization", all under `/api/management/academics/*`. |
+| `school-api.js` | `schoolApi`: the school setup calls (years, terms, grades, sections, subjects, curriculum, books, bell templates, school week, teachers, eligibility, assignments), all under `/api/management/school/*`. Own small `fetch` wrapper; takes only the error helpers from `management-api.js`. |
 | `edge-api.js` | `edgeApi` (edge devices, camera policy, events, review) and `streamEdgeEvents` (SSE). |
 | `role-access-policy.js` | `resolveEffectiveRole` (one role from session + memberships) and `roleHomePath`. |
 | `schedule-policy.js` | Pure date rules for when a class can be started. |
@@ -81,6 +82,7 @@ There is no OBE (outcome-based education) feature in this app. No page, API call
 | `AnnouncementsPage.jsx` | Read and send announcements. |
 | `AdministrationPage.jsx` | Hub for organizations, departments, academic setup, cameras, sign-up approvals, corrections, invoices. Content depends on role. |
 | `SemesterSchedulingPage.jsx` | Thin wrapper around `AcademicAdministration` for semester setup. |
+| `SchoolSetupPage.jsx` | School setup shell: loads one school year's setup, year picker, section links and the nested routes under `/school-setup/*` (section 3). |
 | `TimetableProductPage.jsx` | Timetable generator, manual workspace and rule editor. |
 | `InvoicePage.jsx` | One invoice, printable. |
 | `NotFoundPage.jsx` | 404 page. |
@@ -110,6 +112,9 @@ There is no OBE (outcome-based education) feature in this app. No page, API call
 | `InvoiceAdministration.jsx`, `OrganizationBilling.jsx` | Super-admin invoicing; read-only invoices for an organization. |
 | `AnnouncementsForm.jsx`, `CredentialPasswordField.jsx` | Send an announcement; initial-password field. |
 | `CourseGradebook.jsx`, `AdministrativeGradebook.jsx`, `MarkCorrectionRequestForm.jsx` | Used only by the unrouted `GradebookPage.jsx`. |
+| `school/SchoolOverview.jsx`, `school/YearTermsPanel.jsx`, `school/GradesSectionsPanel.jsx`, `school/SubjectsPanel.jsx` | School setup screens: per-grade status, school years and terms (start and close a year), grades and sections, subjects. |
+| `school/CurriculumPanel.jsx`, `school/BellSchedulePanel.jsx`, `school/TeacherEligibilityPanel.jsx`, `school/AssignmentsPanel.jsx` | Subjects and weekly periods per grade with books; bell templates and the school week; teachers and what they may teach; one teacher per subject per section. |
+| `school/SchoolShared.jsx` | Shared pieces of those screens: `SearchBox`, `FormDialog`, `ConfirmAction`, `useSchoolWrite`, `useSubmit`, and `STACKED_TABLE` (the table class that stacks rows below 640 px). |
 | `edge/EdgeDevices.jsx`, `edge/EdgeRegisterDialog.jsx`, `edge/EdgePolicyDialog.jsx` | Edge device list, registration (secret shown once), per-camera thresholds. |
 | `edge/EdgeLiveEvents.jsx`, `edge/EdgeReviewQueue.jsx`, `edge/IdentityPicker.jsx`, `edge/EdgeShared.jsx` | Live event table, review queue (confirm/reject/reassign), person picker, shared badges. |
 
@@ -129,6 +134,7 @@ There is no OBE (outcome-based education) feature in this app. No page, API call
 | `lib/timetableRules.js`, `lib/teacherSchedule.js` | Rule-profile draft helpers; schedule search and short list. |
 | `lib/bulkEnrollment.js`, `lib/identityDirectory.js`, `lib/studentProgression.js` | Filename parsing for bulk enrolment; merging identities with teachers; expected completion year. |
 | `lib/invoiceFormat.js`, `lib/organizationOffboarding.js` | Money formatting in minor units; purge grace period (30 days). |
+| `lib/schoolSetup.js` | Pure helpers for the school setup screens: list search, period counts, grade status in words, eligibility labels, eligible teachers, dates and weekday names. |
 | `lib/latestItems.js`, `lib/liveCamera.js`, `lib/accountNavigation.js`, `lib/chunk-error.js` | Preview counts; camera filter for the live page; post-login destination; lazy-chunk error detection. |
 
 ## 3. Routes (`src/App.jsx`)
@@ -163,6 +169,7 @@ A guarded route needs a session, one of the listed roles, and (if a module is li
 | `/administration` | `AdministrationPage` | super_admin, org_admin, department_admin | Administration hub. |
 | `/billing/invoices/:invoiceId` | `InvoicePage` | super_admin, org_admin | View or print an invoice. |
 | `/semester-scheduling` | `SemesterSchedulingPage` | org_admin + `attendance_beta` | Semester setup. |
+| `/school-setup/*` | `SchoolSetupPage` | org_admin (no module needed) | School setup. Sub-routes: index (overview), `year`, `grades`, `subjects`, `curriculum`, `curriculum/:gradeId`, `bells`, `teachers`, `assignments`. An unknown sub-route goes back to the overview. |
 | `/teaching/*` | `TeacherSchedulePage` | teacher + `attendance_beta` | Teaching schedule and attendance. |
 | `/gradebook` | `AcademicWorkspace` (`module="assessments"`) | teacher, department_admin, org_admin + `assessments` | Assessment marks. |
 | `/attendance-reports` | `AcademicWorkspace` (`module="attendance"`) | teacher, department_admin, org_admin + `attendance_beta` | Attendance reports. |
@@ -191,7 +198,7 @@ These guards only improve the experience. The servers enforce the real permissio
 | Browser path | Client file | Auth sent | Dev proxy (Vite) | Ends at |
 |---|---|---|---|---|
 | `/api/auth/*` | `auth-client.js` (Better Auth) | Session cookie | To 8100, path unchanged | Backend gateway, then auth service |
-| `/api/management/*` | `management-api.js`, `academic-api.js` | Session cookie (`credentials: 'include'`) | To 8100, path unchanged | Backend gateway, then auth service |
+| `/api/management/*` | `management-api.js`, `academic-api.js`, `school-api.js` | Session cookie (`credentials: 'include'`) | To 8100, path unchanged | Backend gateway, then auth service |
 | `/api/public/*` | `SignupPage.jsx` (`POST /api/public/signup`) | None | To 8100, path unchanged | Backend gateway, then auth service |
 | `/api/timetable/*` | `management-api.js` (`timetableRequest`) | `Authorization: Bearer <JWT>` | To 8100, `/api` removed | Backend `/timetable/*`, then timetable service |
 | `${API_URL}/*` (enrol, recognize, logs, reports, identities, people, attendance, edge, health) | `api.js`, `edge-api.js`, `lib/attendanceReview.js` | `Authorization: Bearer <JWT>`, cookies omitted | To 8100, `/api` removed | Backend recognition API |
@@ -200,7 +207,7 @@ These guards only improve the experience. The servers enforce the real permissio
 
 - `api.js`: `API_URL = import.meta.env.VITE_API_URL || '/api'`. With no variable, calls go to same-origin `/api/...` and the proxy strips `/api`. With `VITE_API_URL=http://localhost:8100` (the value in `.env.example`), these calls go straight to the backend from the browser, so the backend must allow the frontend origin by CORS.
 - `auth-client.js`: `baseURL = import.meta.env.VITE_AUTH_URL || window.location.origin`.
-- `management-api.js` and `academic-api.js` always use the relative paths `/api/management` and `/api/timetable`. They ignore `VITE_API_URL` and always need the proxy.
+- `management-api.js`, `academic-api.js` and `school-api.js` always use the relative paths `/api/management` and `/api/timetable`. They ignore `VITE_API_URL` and always need the proxy.
 
 ### Vite dev proxy (`vite.config.js`)
 
@@ -270,7 +277,7 @@ Other rules:
 - `LocaleContext.jsx` keeps the choice in `localStorage` under `schoolsms-locale`.
 - It sets `<html lang>` and switches `dir` to `rtl` for Urdu.
 - `t(message)` uses the English text as the key and returns it unchanged when there is no Urdu entry.
-- The Urdu table has 25 entries, all navigation labels. Only `Sidebar.jsx` calls `useLocale()`. Every other screen is English only.
+- The Urdu table has 26 entries, all navigation labels. Only `Sidebar.jsx` calls `useLocale()`. Every other screen is English only.
 
 ### Design tokens and Tailwind
 
@@ -284,8 +291,9 @@ Other rules:
 ### Tests (`tests/` and `src/*.test.js`)
 
 - Runner: Node's built-in test runner (`node --test`). There is no jsdom, no React Testing Library and no browser.
-- 41 of the 51 files in `tests/` are "source-contract" tests. They read a source file as text with `readFileSync` and assert that a pattern is present or absent (`assert.match(source, /.../)`). They pin behaviour such as "the menu closes on Escape" or "this call uses an idempotency key" without rendering anything.
+- 41 of the 52 files in `tests/` are "source-contract" tests. They read a source file as text with `readFileSync` and assert that a pattern is present or absent (`assert.match(source, /.../)`). They pin behaviour such as "the menu closes on Escape" or "this call uses an idempotency key" without rendering anything.
 - The other 10 files, plus `src/csv.test.js`, import pure modules (`lib/*`, `role-access-policy.js`, `schedule-policy.js`, `timetable-capacity.js`) and test real behaviour.
+- `tests/school-setup.test.js` does both: it tests `lib/schoolSetup.js` for real and pins the `school-api.js` paths, the `/school-setup/*` routes and the screen rules (search box on every list, confirmation before removal, no university wording) as source contracts.
 - Consequence: renaming a variable or rewording a string can fail a source-contract test even when behaviour is unchanged. Update the test in the same change. Put new logic in a pure module so it can be tested for real.
 
 ## 6. Run, test, build
@@ -383,7 +391,7 @@ Also university-shaped, beyond wording:
 | `/account-security` has no guard | It is not wrapped in `ProtectedRoute`. A signed-out visitor sees the setup form, which then fails at the server. |
 | `.env.example` comment is misleading | It says "uncomment the line below", but the line is already active. Its comment also implies all API calls honour `VITE_API_URL`; management and timetable calls do not. |
 | Stale message in `management-api.js` | The 404 fallback for `/academic/semesters/` tells the user to "restart the auth-service or unified backend". That is a developer message shown to end users. |
-| Urdu is partial | Only sidebar labels are translated (25 strings). Pages stay in English while the layout flips to right-to-left. |
+| Urdu is partial | Only sidebar labels are translated (26 strings). Pages stay in English while the layout flips to right-to-left. |
 | Two parallel style systems | Tailwind utilities with `ui.jsx`, and `ledger.css` with `ledger.jsx`. `tailwind.config.js` keeps legacy aliases (`glass-border`, `accent-cyan`, `accent-violet`) that point to the same variables. |
 | Very large components | `TimetableGenerator.jsx` (1077 lines), `TeacherSchedulePage.jsx` (922), `AcademicWorkspace.jsx` (548). Several files have very long single lines, which makes diffs hard to read. |
 | Tests do not render the UI | Most tests check source text. They do not prove a screen works in a browser. There is no lint script and no end-to-end test. |

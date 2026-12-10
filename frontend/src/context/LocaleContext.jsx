@@ -24,6 +24,7 @@ const messages = {
     'Organization results': 'ادارے کے نتائج',
     'Administration': 'انتظامیہ',
     'Academic setup': 'تعلیمی ترتیب',
+    'School setup': 'اسکول سیٹ اپ',
     'My teaching schedule': 'میرا تدریسی شیڈول',
     'Active institution': 'فعال ادارہ',
     'Institution operations': 'ادارے کے آپریشنز',

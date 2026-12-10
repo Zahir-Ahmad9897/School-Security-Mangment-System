@@ -4,7 +4,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ScanFace, UserPlus, ScrollText, Users, Layers,
   Video, LogOut, Menu, X, ShieldCheck, CalendarDays, BookOpenCheck,
-  Megaphone, Building2, ClipboardCheck, ShieldAlert, CalendarRange, ArrowLeft, Cpu,
+  Megaphone, Building2, ClipboardCheck, ShieldAlert, CalendarRange, ArrowLeft, Cpu, GraduationCap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLocale } from '../context/LocaleContext.jsx';
@@ -52,6 +52,7 @@ export const NAV_GROUPS = [
   {
     label: 'Administration',
     items: [
+      { to: '/school-setup', label: 'School setup', Icon: GraduationCap, roles: ['org_admin'] },
       { to: '/semester-scheduling', label: 'Semester scheduling', Icon: CalendarRange, roles: ['org_admin'], module: 'attendance_beta' },
       { to: '/timetable', label: 'Auto-generate timetable', Icon: CalendarRange, roles: ['org_admin', 'department_admin'], module: 'timetable' },
       { to: '/administration', label: 'Administration', roleLabels: { department_admin: 'Academic setup' }, Icon: ShieldCheck, roles: ['super_admin', 'org_admin', 'department_admin'] },

@@ -1,8 +1,8 @@
-# irid.ai Auth Service — Agent Instructions
+# School Management and Security System Auth Service — Agent Instructions
 
 These instructions extend the repository-level `AGENTS.md` for `auth-service/`.
 
-> Note: this scope is based on the repository architecture contract documented in the root README and Docker Compose: Better Auth + PostgreSQL, with JWT/JWKS issuance consumed by FastAPI. Inspect the actual auth-service code before making changes.
+> Note: this scope is based on the repository architecture contract documented in the root `AGENTS.md`, `RUNNING.md` and Docker Compose: Better Auth + PostgreSQL, with JWT/JWKS issuance consumed by FastAPI. Inspect the actual auth-service code before making changes.
 
 ## Service Ownership
 
@@ -14,8 +14,11 @@ This service should own:
 - role fields/administration
 - short-lived API JWT issuance
 - JWKS exposure/rotation behavior supported by the chosen Better Auth setup
+- the `/api/management` routes: academics, attendance, gradebook, timetable versions, cameras, incidents, invoicing
 
-It should not own biometric inference, FAISS state, recognition logs, or face image processing.
+Project values: auth service port 3105, backend API 8100, timetable service 8120, frontend 3100; JWT audience `schoolsms-api`; cookie prefix `schoolsms`. Module reference: `docs/modules/auth-service.md`.
+
+It should not own biometric inference, face vectors (Qdrant), recognition logs, or face image processing.
 
 ## Security Rules
 

@@ -26,6 +26,7 @@ docs/                documentation; docs/README.md is the index
 GRAPHIFY.md          diagrams: services and ports, request flows, module dependencies, table groups
 RUNNING.md           setup, local database, start and test commands
 scripts/local-db.ps1 start, stop or check the local PostgreSQL instance (port 5433)
+scripts/local-db-grants.sql  one-time table grants for the runtime database role (see RUNNING.md)
 docker-compose.yml   project "schoolsms": postgres, qdrant, backend, frontend
 ```
 

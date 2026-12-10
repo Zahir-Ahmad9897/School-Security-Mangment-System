@@ -40,6 +40,17 @@ start it, then create a `schoolsms` owner role, a `schoolsms_control` role with 
 member of `schoolsms`, and a `schoolsms` database owned by `schoolsms`. Put both URLs in
 `backend\.env` and `auth-service\.env`. Face vectors use a local folder (`QDRANT_PATH` in `backend\.env`).
 
+With two roles, the first start fails once: the control role applies the migrations and so owns
+every table, and the runtime role cannot read them yet (the timetable service stops with
+"permission denied for table timetable_generation_jobs"). After that first start, grant access
+once and start again:
+
+```powershell
+& "C:\Program Files\PostgreSQLin\psql.exe" -v ON_ERROR_STOP=1 -f scripts\local-db-grants.sql "<CONTROL_DATABASE_URL>"
+```
+
+The file also sets default privileges, so tables added by later migrations need no second run.
+
 ## 2. Start everything (local, no Docker)
 
 Two terminals:
